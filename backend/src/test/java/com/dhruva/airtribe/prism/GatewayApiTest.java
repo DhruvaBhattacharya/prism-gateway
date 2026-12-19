@@ -60,7 +60,8 @@ class GatewayApiTest {
         String username="admin-"+java.util.UUID.randomUUID().toString().substring(0,8);
         MvcResult signup=mvc.perform(post("/auth/signup").header("Authorization","Bearer "+adminToken()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(java.util.Map.of("name","Test Admin","email",email,"username",username,"password","correct horse battery")))).andExpect(status().isCreated()).andReturn();
         String token=json.readTree(signup.getResponse().getContentAsByteArray()).path("token").asText();
-        mvc.perform(get("/admin/overview").header("Authorization","Bearer "+token)).andExpect(status().isOk()).andExpect(jsonPath("$.active_keys").value(4));
+        mvc.perform(get("/admin/overview").header("Authorization","Bearer "+token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.active_keys").value(org.hamcrest.Matchers.greaterThanOrEqualTo(4)));
         mvc.perform(get("/admin/router/eval").header("Authorization","Bearer "+token)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(20)).andExpect(jsonPath("$.accuracy").value(org.hamcrest.Matchers.greaterThanOrEqualTo(0.9)));
     }
     @Test void signupAndSigninPersistAccountAndProtectAdminApis() throws Exception {
@@ -79,7 +80,16 @@ class GatewayApiTest {
                 .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin","http://localhost:5173"));
     }
     @Test void seededTenantsAreStoredInThePersistentDatabase() {
-        org.junit.jupiter.api.Assertions.assertEquals(4, db.queryForObject("SELECT COUNT(*) FROM tenant_keys", Integer.class));
+        // Other tests may create customer keys; assert the durable seed set is
+        // present instead of assuming this test owns the whole table.
+        for (String key : java.util.List.of(
+                "prism-sk-search-1a2b3c",
+                "prism-sk-research-4d5e6f",
+                "prism-sk-free-7g8h9i",
+                "prism-sk-budget-demo-0j1k2l")) {
+            org.junit.jupiter.api.Assertions.assertEquals(1,
+                    db.queryForObject("SELECT COUNT(*) FROM tenant_keys WHERE virtual_key=?", Integer.class, key));
+        }
         org.junit.jupiter.api.Assertions.assertEquals("search", db.queryForObject("SELECT team FROM tenant_keys WHERE virtual_key=?", String.class, "prism-sk-search-1a2b3c"));
     }
     @Test void malformedEmptyMessagesReturn400() throws Exception {
@@ -88,5 +98,17 @@ class GatewayApiTest {
     @Test void exhaustedBudgetHasDistinctError() throws Exception {
         db.update("INSERT INTO usage_monthly(virtual_key,month,team,requests,prompt_tokens,completion_tokens,cost_usd,cache_hits) VALUES(?,?,?,0,0,0,?,0) ON CONFLICT(virtual_key,month) DO UPDATE SET cost_usd=excluded.cost_usd", "prism-sk-budget-demo-0j1k2l",YearMonth.now(ZoneOffset.UTC).toString(),"budget-demo",0.00001);
         assertError(chat("prism-sk-budget-demo-0j1k2l","{\"model\":\"fast\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}"),429,"budget_exceeded");
+    }
+    @Test void zeroPricedRouteCannotBypassAFiniteBudget() throws Exception {
+        String key="prism-sk-budget-demo-0j1k2l";
+        String month=YearMonth.now(ZoneOffset.UTC).toString();
+        db.update("INSERT INTO usage_monthly(virtual_key,month,team,requests,prompt_tokens,completion_tokens,cost_usd,cache_hits) VALUES(?,?,?,1,0,0,0,0) ON CONFLICT(virtual_key,month) DO UPDATE SET requests=1,cost_usd=0", key,month,"budget-demo");
+        try {
+            // The selected free route records $0, but the request still consumes
+            // the finite budget quota unit and must be rejected.
+            assertError(chat(key,"{\"model\":\"fast\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}"),429,"budget_exceeded");
+        } finally {
+            db.update("UPDATE usage_monthly SET requests=0,cost_usd=0 WHERE virtual_key=? AND month=?",key,month);
+        }
     }
 }

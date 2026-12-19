@@ -397,6 +397,10 @@ Configuration is read from environment variables or the repo-root `.env`. The Sp
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
 | `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model |
 
+Payment verification and the signed webhook activate the subscription automatically, so a self-serve customer keeps the same chat account and API key after paying. For control-plane or team access, an administrator opens **Billing → Provision access** on a paid transaction, picks the paid team, and saves; the existing PATCH `/admin/users/{id}` route re-applies that team's plan, limits, and routing to the customer's key. Admins can also create plans, teams, and users directly from **Access**.
+
+Plans configure monthly USD budget, RPM and TPM limits, monthly token cap, model allowlist, cache similarity/TTL, prompt injection and PII guardrails, and optional verification models. Chat supports a second-model answer check when the plan includes a checker. Cache expiry is enforced per key; similarity remains the documented local token-overlap matcher.
+
 ### Cache and billing
 
 | Variable | Default | Purpose |
