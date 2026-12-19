@@ -551,3 +551,4 @@ prism-gateway/
 - Chat responses and stored turns redact upstream model identity; the public API remains transparent by design.
 - Password reset tokens are random, single-use, stored as SHA-256 hashes, and expire after 30 minutes.
 - Rotate `JWT_SECRET`, `DATABASE_PASSWORD`, and any provider keys before exposing a deployment publicly. Never commit `.env` files.
+
