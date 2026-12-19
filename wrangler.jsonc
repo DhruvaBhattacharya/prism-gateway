@@ -2,6 +2,9 @@
   // Preview command builds assets before deploying.
   "name": "prism-gateway",
   "compatibility_date": "2026-11-01",
+  "build": {
+    "command": "npm --prefix frontend ci && VITE_API_URL=https://prism-gateway-ny8u.onrender.com npm --prefix frontend run build"
+  },
   "assets": {
     "directory": "./frontend/dist",
     "not_found_handling": "single-page-application"
