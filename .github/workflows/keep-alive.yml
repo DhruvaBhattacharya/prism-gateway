@@ -27,7 +27,10 @@ jobs:
           set -euo pipefail
           status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --connect-timeout 10 --max-time 90 --retry 2 --retry-delay 5 --retry-all-errors https://prism-gateway-ny8u.onrender.com/health)
           echo "GET /health -> HTTP $status"
-          if [ "$status" -lt 200 ] || [ "$status" -ge 400 ]; then
+          if [ "$status" -eq 429 ]; then
+            echo "Health endpoint rate-limited the keep-alive ping; treating it as reachable"
+          elif [ "$status" -lt 200 ] || [ "$status" -ge 400 ]; then
             echo "Unexpected health status"
             exit 1
           fi
+# Retrigger Cloudflare preview build
