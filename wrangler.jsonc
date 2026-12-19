@@ -1,5 +1,5 @@
 {
-  // Previews are enabled for Cloudflare Workers Builds.
+  // Preview command builds assets before deploying.
   "name": "prism-gateway",
   "compatibility_date": "2026-11-01",
   "assets": {
